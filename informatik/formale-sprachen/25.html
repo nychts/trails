@@ -148,6 +148,7 @@
   .uebersicht { text-align: left; margin: 10px auto 0; max-width: 560px; font-size: 0.92em; }
   .uebersicht td { padding: 2px 8px; vertical-align: top; }
   .kamera { font-size: 0.85em; color: var(--grau); }
+  .vorschau { background: #263238; color: #ffd54f; border-radius: 8px; padding: 8px 14px; margin: 8px 0 12px; font-weight: 600; font-size: 0.9em; }
   footer { color: var(--grau); font-size: 0.8em; margin-top: 30px; }
   @media (max-width: 560px) { body { font-size: 16px; } .aussage { flex-direction: column; align-items: flex-start; } }
 </style>
@@ -162,13 +163,20 @@ const P = DATA.pfad;
 const KEY = "trail:" + P.fach + "/" + P.reihe + "/" + P.nr;
 const ART = { pflicht: "Pflicht", uebung: "Übung", wahl: "Wahl", impuls: "Weiterdenken", ha: "Hausaufgabe" };
 const STATIONEN = DATA.station || [];
+// Lehrkraft-Vorschau: <seite>.html#lehrkraft=<meister> öffnet alle Stationen.
+// Nur für diesen Besuch, nichts wird gespeichert (auch nicht auf Schülerrechnern).
+const VORSCHAU = !!P.meister && (() => {
+  const m = decodeURIComponent(location.hash || "").match(/^#lehrkraft=(.+)$/i);
+  return !!m && m[1].trim().toLowerCase() === String(P.meister).trim().toLowerCase();
+})();
 let S = laden();
+if (VORSCHAU) S = { geloest: {}, offen: STATIONEN.map((s, i) => i) };
 
 function laden() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.geloest && s.offen) return s; } catch (e) {}
   return { geloest: {}, offen: [0] };
 }
-function speichern() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function speichern() { if (VORSCHAU) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 // ---------- Text: Absätze, **fett**, *kursiv*, `code`, [Text](URL), - Listen, ```Code```. HTML ist erlaubt (Autorentext). ----------
 function fmt(t) {
@@ -231,6 +239,7 @@ function aufbauen() {
   app.append(el("header", {},
     el("p", { class: "kopf" }, (P.einheit || "") + (P.reihe_titel ? " · " + P.reihe_titel : "")),
     el("h1", {}, P.titel)));
+  if (VORSCHAU) app.append(el("div", { class: "vorschau" }, "Lehrkraft-Vorschau: Alle Stationen sind offen. Nichts wird gespeichert, nach dem Neuladen ohne diese Adresse ist der Pfad wieder gesperrt."));
   app.append(el("div", { class: "intro", html: fmt(P.intro) }));
   const leg = el("div", { class: "legende" });
   for (const [k, txt] of Object.entries(P.legende || {})) leg.append(el("span", {}, el("span", { class: "chip " + k }, ART[k] || k), " ", el("span", { class: "erkl" }, txt)));
@@ -256,7 +265,7 @@ function leiste() {
     l.append(el("a", { class: "punkt " + kl, href: "#station-" + i, title: STATIONEN[i].titel }, stationFertig(i) ? "✓" : String(k + 1)));
   });
   l.append(el("button", { class: "zurueck", onclick: () => {
-    if (confirm("Fortschritt in diesem Browser löschen und von vorn beginnen?")) { S = { geloest: {}, offen: [0] }; speichern(); aufbauen(); }
+    if (confirm("Fortschritt in diesem Browser löschen und von vorn beginnen?")) { S = { geloest: {}, offen: VORSCHAU ? STATIONEN.map((s, i) => i) : [0] }; speichern(); aufbauen(); }
   } }, "von vorn"));
 }
 
@@ -651,7 +660,7 @@ const TYPEN = {
 };
 
 aufbauen();
-if (location.hash) { const z = document.querySelector(location.hash); if (z) z.scrollIntoView(); }
+if (/^#[\w-]+$/.test(location.hash)) { const z = document.getElementById(location.hash.slice(1)); if (z) z.scrollIntoView(); }
 </script>
 </body>
 </html>
