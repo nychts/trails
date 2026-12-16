@@ -23,7 +23,7 @@
   html { scroll-padding-top: calc(var(--leiste-h) + 10px); }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
          background: var(--hg); line-height: 1.5; font-size: 17px; }
-  .rahmen { max-width: 1320px; margin: 0 auto; padding: 0 18px 40px; }
+  .rahmen { max-width: 1560px; margin: 0 auto; padding: 0 18px 40px; }
   a { color: var(--wahl); }
   code { background: #eee; padding: 1px 5px; border-radius: 3px; font-size: 0.92em; }
   pre { background: #272822; color: #f8f8f2; padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 0.88em; line-height: 1.45; }
@@ -73,7 +73,21 @@
   .reiter.ziel.aktiv { background: var(--ok); color: #fff; }
 
   /* Station: zwei Spalten */
-  .station { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
+  .station { display: grid; grid-template-columns: var(--info-breite, 380px) 14px minmax(0, 1fr); gap: 0 6px; align-items: start; }
+  .station.info-zu { grid-template-columns: 44px 0 minmax(0, 1fr); }
+  .trenner { align-self: stretch; cursor: col-resize; display: flex; justify-content: center; touch-action: none; min-height: 200px; }
+  .trenner::before { content: ""; width: 4px; border-radius: 2px; background: #d6d6d0; height: 100%; max-height: calc(100vh - var(--leiste-h) - 60px); position: sticky; top: calc(var(--leiste-h) + 26px); }
+  .trenner:hover::before, .trenner.zieht::before { background: var(--wahl); }
+  .station.info-zu .trenner { visibility: hidden; pointer-events: none; }
+  .einklappen { float: right; margin: -4px -6px 0 8px; font-size: 0.75em; padding: 3px 8px; }
+  .aufklappen { display: none; writing-mode: vertical-rl; border: 1px solid var(--rand); background: #fff; border-radius: 10px; padding: 14px 8px; font-weight: 600; color: var(--wahl); position: sticky; top: calc(var(--leiste-h) + 26px); }
+  .station.info-zu .infospalte { display: none; }
+  .station.info-zu .aufklappen { display: block; }
+  .karte.onenote { max-width: 1400px; }
+  .onenote-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; margin-top: 12px; }
+  .onenote .aufgabe button, .onenote .tmknoepfe, .onenote .nurbild-aus { display: none; }
+  .onenote .aufgabe .ainhalt { padding-bottom: 10px; }
+  .onenote .definition { margin: 8px 0; }
   .infospalte { position: sticky; top: calc(var(--leiste-h) + 26px); max-height: calc(100vh - var(--leiste-h) - 40px); overflow-y: auto;
           background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 14px 18px; }
   .infospalte .meta { color: var(--grau); font-size: 0.82em; }
@@ -188,7 +202,11 @@
 
   @media (max-width: 899px) {
     :root { --leiste-h: 64px; }
-    .station { grid-template-columns: minmax(0, 1fr); }
+    .station, .station.info-zu { grid-template-columns: minmax(0, 1fr); }
+    .trenner, .einklappen, .aufklappen { display: none !important; }
+    .station.info-zu .infospalte { display: block; }
+    .karte.onenote { max-width: 1400px; }
+  .onenote-raster { grid-template-columns: minmax(0, 1fr); }
     .infospalte { position: static; max-height: none; }
     .mobilreiter { display: flex; }
     .station.zeige-arbeit .infospalte, .station.zeige-info .arbeit { display: none; }
@@ -367,14 +385,34 @@ function ansicht() {
   h.append(station(i));
 }
 
+// ---------- Spaltenbreite: vom Nutzer einstellbar, gilt für alle Pfade ----------
+const UI = (() => { try { return Object.assign({ breite: 380, infoZu: false }, JSON.parse(localStorage.getItem("trail-ui"))); } catch (e) { return { breite: 380, infoZu: false }; } })();
+function uiSpeichern() { try { localStorage.setItem("trail-ui", JSON.stringify(UI)); } catch (e) {} }
+function trenner(wrap) {
+  const t = el("div", { class: "trenner", role: "separator", "aria-orientation": "vertical", title: "Ziehen, um die Breite zu ändern. Doppelklick: Standard." });
+  t.addEventListener("pointerdown", e => {
+    t.setPointerCapture(e.pointerId); t.classList.add("zieht");
+    const links = wrap.getBoundingClientRect().left, max = wrap.clientWidth - 420;
+    const bewegen = ev => { UI.breite = Math.round(Math.max(240, Math.min(max, ev.clientX - links))); wrap.style.setProperty("--info-breite", UI.breite + "px"); };
+    const ende = () => { t.classList.remove("zieht"); t.removeEventListener("pointermove", bewegen); uiSpeichern(); window.dispatchEvent(new Event("resize")); };
+    t.addEventListener("pointermove", bewegen); t.addEventListener("pointerup", ende, { once: true });
+  });
+  t.addEventListener("dblclick", () => { UI.breite = 380; wrap.style.setProperty("--info-breite", "380px"); uiSpeichern(); window.dispatchEvent(new Event("resize")); });
+  return t;
+}
+
 // ---------- Station: links Info, rechts Arbeit ----------
 function station(i) {
   const st = STATIONEN[i];
-  const wrap = el("div", { class: "station zeige-" + mobil });
+  const wrap = el("div", { class: "station zeige-" + mobil + (UI.infoZu ? " info-zu" : ""), style: "--info-breite:" + UI.breite + "px" });
   const reiter = el("div", { class: "mobilreiter" },
     el("button", { class: mobil === "info" ? "aktiv" : "", onclick: () => { mobil = "info"; ansicht(); } }, "Info"),
     el("button", { class: mobil === "arbeit" ? "aktiv" : "", onclick: () => { mobil = "arbeit"; ansicht(); } }, "Aufgaben"));
-  wrap.append(infoSpalte(i), el("section", { class: "arbeit" }, reiter, arbeit(i)));
+  const umschalten = () => { UI.infoZu = !UI.infoZu; uiSpeichern(); wrap.classList.toggle("info-zu", UI.infoZu); window.dispatchEvent(new Event("resize")); };
+  const auf = el("button", { class: "aufklappen", onclick: umschalten, title: "Info-Spalte zeigen" }, "Info anzeigen ›");
+  const spalte = infoSpalte(i);
+  spalte.prepend(el("button", { class: "leicht einklappen", onclick: umschalten, title: "Info-Spalte einklappen, Aufgabe bekommt die ganze Breite" }, "‹ einklappen"));
+  wrap.append(el("div", {}, spalte, auf), trenner(wrap), el("section", { class: "arbeit" }, reiter, arbeit(i)));
   return wrap;
 }
 
@@ -502,7 +540,7 @@ function aufgabe(a, i) {
   inh.append(typ(a, { msg, loesen, geloest: geloest(a.id), daten: (S.geloest[a.id] || {}).daten }));
   inh.append(msg, fertigBox);
   karte.append(inh);
-  if (geloest(a.id)) { msg.className = "meldung richtig"; msg.textContent = "Gelöst."; zeigeInhalt(); }
+  if (geloest(a.id)) { msg.className = "meldung richtig"; const kz = (S.geloest[a.id] || {}).kurz; msg.textContent = "Gelöst" + (kz && kz !== "✓" ? ": " + kz : "."); zeigeInhalt(); }
   return karte;
 }
 
@@ -537,22 +575,20 @@ function sperre(i) {
 // ---------- Screenshot-Ansicht einer Station ----------
 function onenoteKarte(i) {
   const st = STATIONEN[i];
-  const k = el("div", { class: "karte" });
-  k.append(el("div", { class: "aktionen", style: "margin:0 0 8px" }, el("span", { class: "kamera" }, "Screenshot: Windows + Umschalt + S"),
+  const k = el("div", { class: "karte onenote" });
+  k.append(el("div", { class: "aktionen nurbild", style: "margin:0 0 8px" }, el("span", { class: "kamera" }, "Screenshot: Windows + Umschalt + S. Bei langen Stationen in zwei Bildern."),
     el("button", { class: "leicht weiter", onclick: () => { onenote = false; ansicht(); } }, "Zurück zur Station")));
   k.append(el("div", { class: "kamera" }, P.titel + " · " + (st.immer_offen ? (st.reiter || "Hausaufgabe") : "Station " + pfadNr(i))));
   k.append(el("h2", {}, st.titel));
   if (st.kurz) k.append(el("div", { html: fmt(st.kurz) }));
   const tmp = el("div", { html: fmt(st.text) });
   tmp.querySelectorAll(".definition").forEach(d => k.append(d));
-  const tab = el("table", { class: "uebersicht" });
-  aufgaben(i).forEach(a => {
-    const g = S.geloest[a.id];
-    tab.append(el("tr", {}, el("td", {}, el("span", { class: "chip " + a.art }, ART[a.art])), el("td", {}, el("strong", {}, a.titel)),
-      el("td", { class: g ? "ant" : "offen" }, g ? g.kurz : "offen")));
-    if (g && a.loesung) tab.append(el("tr", {}, el("td"), el("td", { colspan: "2", html: fmt(a.loesung) })));
-  });
-  k.append(tab);
+  const gel = aufgaben(i).filter(a => geloest(a.id)), offen = aufgaben(i).filter(a => !geloest(a.id));
+  const raster = el("div", { class: "onenote-raster" });
+  gel.forEach(a => raster.append(aufgabe(a, i)));
+  k.append(raster);
+  if (!gel.length) k.append(el("p", { class: "kamera" }, "Noch keine Aufgabe dieser Station gelöst."));
+  if (offen.length) k.append(el("p", { class: "kamera" }, "Noch offen: " + offen.map(a => (ART[a.art] || a.art) + " · " + (a.kurztitel || a.titel)).join(", ")));
   return k;
 }
 
@@ -792,7 +828,7 @@ const TYPEN = {
       if (!fest && a.ziel && a.ziel.halten && !Object.values(tab).some(r => r[2] === "qE")) return falsch(k.msg, "Mindestens ein Übergang muss nach qE führen.");
       if (vh.length && !vorhersageDa()) return falsch(k.msg, "Trage zuerst deine Vorhersage ein.");
       reset();
-      while (sim.z !== "qE" && sim.n < MAX) schritt();
+      while (sim.z !== "qE" && sim.n < MAX && schritt());
       const einsen = [...sim.band.values()].filter(v => v !== LEER).length;
       const haelt = sim.z === "qE";
       zeichne();
@@ -818,7 +854,7 @@ const TYPEN = {
     };
     box.append(el("div", { class: "tmknoepfe" }, k.geloest ? null : pruefknopf(pruefen, a.pruef_text || "Prüfen"), einzel, lauf, zurueck));
     if (k.geloest) geprueft = true;
-    setTimeout(reset, 0); window.addEventListener("resize", () => zeichne()); sim = { band: new Map(), pos: 0, z: ZST[0], n: 0 };
+    setTimeout(() => { reset(); if (k.geloest && vollstaendig()) { while (sim.z !== "qE" && sim.n < MAX && schritt()); zeichne(); } }, 0); window.addEventListener("resize", () => zeichne()); sim = { band: new Map(), pos: 0, z: ZST[0], n: 0 };
     return box;
   },
 };
